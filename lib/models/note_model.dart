@@ -9,6 +9,7 @@ class NoteModel {
   final String? fileType;
   final int? fileSize;
   final String storagePath;
+  final String? folderId;
   final DateTime createdAt;
 
   const NoteModel({
@@ -21,6 +22,7 @@ class NoteModel {
     this.fileType,
     this.fileSize,
     required this.storagePath,
+    this.folderId,
     required this.createdAt,
   });
 
@@ -35,6 +37,7 @@ class NoteModel {
       fileType: map['file_type'] as String?,
       fileSize: (map['file_size'] as num?)?.toInt(),
       storagePath: map['storage_path'] as String,
+      folderId: map['folder_id']?.toString(),
       createdAt: DateTime.parse(map['created_at'].toString()),
     );
   }

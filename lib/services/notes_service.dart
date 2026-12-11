@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/note_model.dart';
+import '../models/folder_model.dart';
 
 class NotesService {
   final SupabaseClient _supabase = Supabase.instance.client;
@@ -64,10 +65,88 @@ class NotesService {
     );
   }
 
+  // --------------------------------------------------
+  // FOLDER MANAGEMENT
+  // --------------------------------------------------
+
+  Future<List<FolderModel>> getFolders({
+    required String university,
+    required int semester,
+  }) async {
+    final response = await _supabase
+        .from('folders')
+        .select()
+        .eq('user_id', _userId)
+        .eq('university', university)
+        .eq('semester', semester)
+        .order('name', ascending: true);
+
+    return (response as List)
+        .map((item) => FolderModel.fromMap(item))
+        .toList();
+  }
+
+  Future<FolderModel> createFolder({
+    required String university,
+    required int semester,
+    required String name,
+  }) async {
+    final folderName = name.trim();
+
+    if (folderName.isEmpty) {
+      throw Exception('Please enter a folder name.');
+    }
+
+    final response = await _supabase
+        .from('folders')
+        .insert({
+          'user_id': _userId,
+          'university': university,
+          'semester': semester,
+          'name': folderName,
+        })
+        .select()
+        .single();
+
+    return FolderModel.fromMap(response);
+  }
+
+  Future<void> renameFolder({
+    required String folderId,
+    required String newName,
+  }) async {
+    final folderName = newName.trim();
+
+    if (folderName.isEmpty) {
+      throw Exception('Folder name cannot be empty.');
+    }
+
+    await _supabase
+        .from('folders')
+        .update({'name': folderName})
+        .eq('id', folderId)
+        .eq('user_id', _userId);
+  }
+
+  Future<void> deleteFolder(String folderId) async {
+    // The database foreign key sets folder_id to NULL
+    // for notes belonging to this folder.
+    await _supabase
+        .from('folders')
+        .delete()
+        .eq('id', folderId)
+        .eq('user_id', _userId);
+  }
+
+  // --------------------------------------------------
+  // NOTE UPLOAD
+  // --------------------------------------------------
+
   Future<NoteModel> uploadNote({
     required String university,
     required int semester,
     required PlatformFile file,
+    String? folderId,
   }) async {
     final userId = _userId;
 
@@ -117,6 +196,7 @@ class NotesService {
         'file_type': extension,
         'file_size': bytes.length,
         'storage_path': storagePath,
+        'folder_id': folderId,
       }).select().single();
 
       return NoteModel.fromMap(response);
@@ -130,10 +210,16 @@ class NotesService {
     }
   }
 
+  // --------------------------------------------------
+  // GET NOTES
+  // --------------------------------------------------
+
   Future<List<NoteModel>> getNotes({
     required String university,
     required int semester,
     String search = '',
+    String? folderId,
+    bool rootOnly = true,
   }) async {
     var query = _supabase
         .from('notes')
@@ -141,6 +227,12 @@ class NotesService {
         .eq('user_id', _userId)
         .eq('university', university)
         .eq('semester', semester);
+
+    if (folderId != null) {
+      query = query.eq('folder_id', folderId);
+    } else if (rootOnly) {
+      query = query.isFilter('folder_id', null);
+    }
 
     if (search.trim().isNotEmpty) {
       final term = search.trim().replaceAll(',', ' ');
@@ -157,6 +249,31 @@ class NotesService {
         .toList();
   }
 
+  // --------------------------------------------------
+  // MOVE NOTE BETWEEN FOLDERS
+  // --------------------------------------------------
+
+  Future<void> moveNote({
+    required NoteModel note,
+    String? destinationFolderId,
+  }) async {
+    if (note.userId != _userId) {
+      throw Exception('You cannot move this file.');
+    }
+
+    await _supabase
+        .from('notes')
+        .update({
+          'folder_id': destinationFolderId,
+        })
+        .eq('id', note.id)
+        .eq('user_id', _userId);
+  }
+
+  // --------------------------------------------------
+  // OPEN / DOWNLOAD NOTE
+  // --------------------------------------------------
+
   Future<String> getSignedUrl(NoteModel note) async {
     if (note.userId != _userId) {
       throw Exception('You cannot access this file.');
@@ -166,6 +283,10 @@ class NotesService {
         .from(bucket)
         .createSignedUrl(note.storagePath, 300);
   }
+
+  // --------------------------------------------------
+  // DELETE NOTE
+  // --------------------------------------------------
 
   Future<void> deleteNote(NoteModel note) async {
     if (note.userId != _userId) {
