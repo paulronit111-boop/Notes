@@ -1,3 +1,4 @@
+
 name: Deploy Statistics Notes
 
 on:
@@ -34,7 +35,7 @@ jobs:
         run: flutter pub get
 
       - name: Build Flutter web
-        run: flutter build web --release --base-href /Notes/
+        run: flutter build web --release --base-href /Notes/ --web-content-hash
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
